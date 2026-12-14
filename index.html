@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0c1219"><title>IBRA VOID | الثقب الأسود</title><link rel="icon" href="./icon.png"></head>
+<body>
+<main>
+  <canvas id="city" aria-label="المدينة ثلاثية الأبعاد"></canvas>
+  <header><div class="brand" dir="ltr"><img src="./icon.png" alt=""><div><strong>IBRA VOID</strong><small>الثقب الأسود</small></div></div><div class="tools"><button id="pause" disabled title="إيقاف مؤقت" aria-label="إيقاف مؤقت">Ⅱ</button><button id="sound" title="الصوت" aria-label="الصوت" aria-pressed="false">♫</button><button id="fullscreen" title="ملء الشاشة" aria-label="ملء الشاشة">⛶</button></div></header>
+  <div id="hud" hidden><div>المدينة <strong id="stage"></strong></div><div>النقاط <strong id="score"></strong></div><div>قطر الثقب <strong id="diameter"></strong></div></div>
+  <canvas id="map" width="144" height="144" aria-label="خريطة الأهداف" hidden></canvas>
+  <div id="mission" hidden><div><strong id="objective"></strong><span id="remaining" dir="ltr"></span></div><progress id="progress" value="0" aria-label="تقدم المدينة"></progress></div>
+  <div id="notice" role="status" hidden></div>
+  <section id="overlay" aria-labelledby="title"><article><p id="district">حي السوق</p><h1 id="title">الثقب الأسود</h1><p id="description">ابتلع أغراض الشارع حتى تكبر الفتحة، بعدها اسحب السيارات والبنايات وأكمل المدينة.</p><button id="play" disabled>جاري تجهيز المدينة…</button><button id="retry" hidden>أعد المدينة</button><p id="help">الأسهم أو <bdi>WASD</bdi> للحركة · اسحب للتحكم باللمس</p></article></section>
+</main><script type="module" src="./game.js"></script></body></html>
