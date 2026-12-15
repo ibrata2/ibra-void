@@ -55,7 +55,7 @@ jobs:
             "description": "IBRA VOID",
             "author": "IBRA PROGRAM",
             "main": "main.cjs",
-            "devDependencies": { "electron": "42", "electron-builder": "26" },
+            "devDependencies": { "electron": "44", "electron-builder": "26" },
             "build": {
               "appId": "com.ibraprogram.ibravoid",
               "productName": "IBRA VOID",
@@ -131,11 +131,7 @@ jobs:
             "ios": { "contentInset": "never" }
           }
           JSON
-          if [ "$PLATFORM" = ios ]; then
-            npx cap add ios --packagemanager SPM
-          else
-            npx cap add android
-          fi
+          npx cap add "$PLATFORM"
       - uses: actions/setup-java@v4
         if: matrix.platform == 'android'
         with:
@@ -156,7 +152,7 @@ jobs:
         if: matrix.platform == 'ios'
         shell: bash
         run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/ibra-void-ios" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
