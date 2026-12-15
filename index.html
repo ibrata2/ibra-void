@@ -4,7 +4,7 @@
 <main>
   <canvas id="city" aria-label="المدينة ثلاثية الأبعاد"></canvas>
   <header><div class="brand" dir="ltr"><img src="./icon.png" alt=""><div><strong>IBRA VOID</strong><small>الثقب الأسود</small></div></div><div class="tools"><button id="pause" disabled title="إيقاف مؤقت" aria-label="إيقاف مؤقت">Ⅱ</button><button id="sound" title="الصوت" aria-label="الصوت" aria-pressed="false">♫</button><button id="fullscreen" title="ملء الشاشة" aria-label="ملء الشاشة">⛶</button></div></header>
-  <div id="hud" hidden><div>المدينة <strong id="stage"></strong></div><div>النقاط <strong id="score"></strong></div><div>قطر الثقب <strong id="diameter"></strong></div></div>
+  <div id="hud" hidden><div><strong id="area"></strong> · <span id="stage"></span></div><div>النقاط <strong id="score"></strong></div><div>قطر الثقب <strong id="diameter"></strong></div></div>
   <canvas id="map" width="144" height="144" aria-label="خريطة الأهداف" hidden></canvas>
   <div id="mission" hidden><div><strong id="objective"></strong><span id="remaining" dir="ltr"></span></div><progress id="progress" value="0" aria-label="تقدم المدينة"></progress></div>
   <div id="notice" role="status" hidden></div>

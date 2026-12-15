@@ -118,23 +118,42 @@ export function buildCity(stage,district){
   const textures=[asphaltTexture(district,random),...Array.from({length:3},(_,i)=>windowTexture(district,i))];
   const materials=textures.map(map=>new T.MeshStandardMaterial({map,roughness:.87}));
   part(group,box,[asphalt,asphalt,materials[0],asphalt,asphalt,asphalt],0,-.05,0,154,.1,154);
-  part(group,box,asphalt,0,-.26,0,600,.2,600);
-  const add=(mesh,x,z,size,value,motion)=>{mesh.position.set(x,.08,z);group.add(mesh);objects.push({mesh,size,value,motion,sink:0});};
+  const add=(mesh,x,z,size,value,motion,height=2.8)=>{
+    mesh.position.set(x,.08,z);
+    group.add(mesh);
+    objects.push({mesh,size,value,motion,height,fall:null,swallowed:false});
+  };
   for(const [i,x] of blocks.entries())for(const [j,z] of blocks.entries()){
     const cell=i*3+j;
-    const green=(cell+stage)% (district.type==='garden'?3:7)===0;
+    const green=district.type==='garden' ? cell%2===0 : district.type==='downtown' && cell===4;
+    const plaza=cell===4 && (district.type==='market'||district.type==='port');
     part(group,box,curb,x,.04,z,29,.08,29);
     if(green)part(group,box,leaf[0],x,.085,z,23,.01,23);
-    else for(let slot=0;slot<4;slot++){
+    if(plaza){
+      for(let slot=0;slot<6;slot++){
+        const stall=new T.Group();
+        const isPort=district.type==='port', paint=painted[(slot+1)%painted.length];
+        if(isPort){
+          part(stall,box,paint,0,1.3,0,5.5,2.6,2.4,true);
+          for(let rib=-2.4;rib<2.6;rib+=.42)part(stall,box,zinc,rib,1.3,1.21,.045,2.4,.04);
+        }else{
+          part(stall,box,trunk,0,.7,0,2.6,1.1,1.6,true);
+          for(const dx of [-1.12,1.12])for(const dz of [-.65,.65])part(stall,box,zinc,dx,1.15,dz,.08,2.1,.08);
+          for(let stripe=0;stripe<6;stripe++)part(stall,box,stripe%2?paint:zinc,-1.15+stripe*.46,2.18,0,.46,.12,2.1,true);
+        }
+        add(stall,x+(slot%2?5:-5),z+(Math.floor(slot/2)-1)*6,isPort?3.1:1.55,isPort?31:14,undefined,isPort?2.6:2.3);
+      }
+    }
+    if(!green&&!plaza)for(let slot=0;slot<4;slot++){
       if((cell+stage+slot)%6===0)continue;
       const w=5.4+random()*(district.type==='port'?5.6:4.5),d=5.5+random()*4.1;
       const h=3.2+random()*(district.type==='downtown'?12:district.type==='port'?3.2:7.5);
       const mesh=building(w,h,d,materials[1+(slot+cell)%3],slot);
-      add(mesh,x+(slot%2?6.25:-6.25),z+(slot>1?6.25:-6.25),Math.max(w,d)*.66,45+Math.round(h*4));
+      add(mesh,x+(slot%2?6.25:-6.25),z+(slot>1?6.25:-6.25),Math.max(w,d)*.66,45+Math.round(h*4),undefined,h+1.6);
       mesh.rotation.y=(stage+cell+slot)%4*Math.PI/2;
     }
     for(let k=0;k<8;k++){
-      const kind=(k+cell+stage)%5;
+      const kind=green && k%2===0 ? 0 : (k+cell+stage)%5;
       add(prop(kind),x+(k<4?-13:13),z-10+k%4*6.35,[1.05,.57,.38,.83,.65][kind],[11,8,5,9,8][kind]);
     }
     for(let k=0;k<2;k++){
@@ -143,7 +162,7 @@ export function buildCity(stage,district){
     }
   }
   for(const [i,r] of roads.entries())for(let j=0;j<(district.type==='downtown'?5:4);j++){
-    const truck=(stage+i+j)%5===0,vertical=(stage+i+j)%2===0;
+    const truck=(stage+i+j)%(district.type==='port'?2:5)===0,vertical=(stage+i+j)%2===0;
     const offset=r+(j%2?2.25:-2.25), phase=-57+j*23+random()*8;
     add(car(i+j+stage,truck),vertical?offset:phase,vertical?phase:offset,truck?2.83:2.28,truck?39:25,{vertical,offset,phase,speed:(j%2?1:-1)*(4+random()*3)});
   }

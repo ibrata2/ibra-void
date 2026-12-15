@@ -25,6 +25,37 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: test -s dist/index.html
+      - name: Smoke-test the open city in Chromium
+        shell: bash
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > "${RUNNER_TEMP}/preview.log" 2>&1 &
+          trap 'kill "$!" 2>/dev/null || true' EXIT
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright';
+          const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+          try {
+            const page = await browser.newPage({ viewport: { width: 900, height: 600 }, deviceScaleFactor: 1 });
+            const errors = [];
+            page.on('pageerror', error => errors.push(error.message));
+            await page.goto('http://127.0.0.1:4173/');
+            await page.locator('#play').click({ timeout: 20000 });
+            await page.waitForFunction(() => document.getElementById('area').textContent === 'حي السوق');
+            await page.keyboard.down('ArrowRight');
+            await page.waitForFunction(() => document.getElementById('area').textContent === 'منطقة الميناء', undefined, { polling: 200, timeout: 45000 });
+            await page.keyboard.up('ArrowRight');
+            assert.equal(await page.locator('#overlay').isHidden(), true);
+            assert.deepEqual(errors, []);
+          } finally {
+            await browser.close();
+          }
+          JS
       - uses: actions/upload-artifact@v4
         with:
           name: web
@@ -51,7 +82,7 @@ jobs:
           @'
           {
             "name": "ibra-void",
-            "version": "0.1.0",
+            "version": "0.2.0",
             "description": "IBRA VOID",
             "author": "IBRA PROGRAM",
             "main": "main.cjs",
@@ -186,7 +217,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag=v0.1.0
+          tag=v0.2.0
           files=(
             packages/IBRA-VOID-Windows-x64.exe
             packages/IBRA-VOID-Android-test.apk
@@ -197,7 +228,8 @@ jobs:
             gh release upload "$tag" "${files[@]}" --clobber
           else
             gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" \
-              --title 'IBRA VOID v0.1.0' --prerelease --notes-file - <<'NOTES'
+              --title 'IBRA VOID v0.2.0' --prerelease --notes-file - <<'NOTES'
+          - Connected city with four districts and weight-based tipping and falling.
           - Windows x64: portable EXE.
           - Android: installable APK signed for testing.
           - iPhone: unsigned device IPA. Requires signing and provisioning before installation.
