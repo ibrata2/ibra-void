@@ -1,0 +1,209 @@
+name: Build IBRA VOID releases
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ibra-void-release
+  cancel-in-progress: false
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: test -s dist/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist/
+          if-no-files-found: error
+
+  windows:
+    needs: web
+    runs-on: windows-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: desktop/game
+      - name: Package portable Windows app
+        shell: pwsh
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          @'
+          {
+            "name": "ibra-void",
+            "version": "0.1.0",
+            "description": "IBRA VOID",
+            "author": "IBRA PROGRAM",
+            "main": "main.cjs",
+            "devDependencies": { "electron": "42", "electron-builder": "26" },
+            "build": {
+              "appId": "com.ibraprogram.ibravoid",
+              "productName": "IBRA VOID",
+              "files": ["main.cjs", "game/**/*"],
+              "artifactName": "IBRA-VOID-Windows-x64.exe",
+              "win": { "target": "portable", "signAndEditExecutable": false }
+            }
+          }
+          '@ | Set-Content -Encoding utf8 package.json
+          @'
+          const { app, BrowserWindow } = require('electron');
+          const path = require('node:path');
+
+          app.whenReady().then(() => {
+            const window = new BrowserWindow({
+              width: 1280,
+              height: 800,
+              backgroundColor: '#0b1020',
+              autoHideMenuBar: true,
+              webPreferences: {
+                contextIsolation: true,
+                nodeIntegration: false,
+                sandbox: true
+              }
+            });
+            window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+            window.webContents.on('will-navigate', event => event.preventDefault());
+            window.loadFile(path.join(__dirname, 'game', 'index.html'));
+          });
+          app.on('window-all-closed', () => app.quit());
+          '@ | Set-Content -Encoding utf8 main.cjs
+          npm install
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx electron-builder --win portable --x64 --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: desktop/dist/IBRA-VOID-Windows-x64.exe
+          if-no-files-found: error
+
+  mobile:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            runner: ubuntu-latest
+          - platform: ios
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist
+      - name: Prepare native project
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          npm init -y
+          npm install --save-exact @capacitor/core@7 @capacitor/cli@7 "@capacitor/$PLATFORM@7"
+          cat > capacitor.config.json <<'JSON'
+          {
+            "appId": "com.ibraprogram.ibravoid",
+            "appName": "IBRA VOID",
+            "webDir": "dist",
+            "ios": { "contentInset": "never" }
+          }
+          JSON
+          if [ "$PLATFORM" = ios ]; then
+            npx cap add ios --packagemanager SPM
+          else
+            npx cap add android
+          fi
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and verify Android APK
+        if: matrix.platform == 'android'
+        shell: bash
+        working-directory: android
+        run: |
+          bash ./gradlew --no-daemon assembleDebug
+          mkdir -p ../packages
+          cp app/build/outputs/apk/debug/app-debug.apk ../packages/IBRA-VOID-Android-test.apk
+          apksigner=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          "$apksigner" verify ../packages/IBRA-VOID-Android-test.apk
+          unzip -Z1 ../packages/IBRA-VOID-Android-test.apk | grep -Fx assets/public/index.html
+      - name: Build and verify unsigned iPhone IPA
+        if: matrix.platform == 'ios'
+        shell: bash
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ibra-void-ios" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          app="$RUNNER_TEMP/ibra-void-ios/Build/Products/Release-iphoneos/App.app"
+          test -s "$app/App"
+          test -s "$app/public/index.html"
+          mkdir -p packages Payload
+          ditto "$app" Payload/App.app
+          ditto -c -k --keepParent Payload packages/IBRA-VOID-iPhone-unsigned.ipa
+          unzip -tq packages/IBRA-VOID-iPhone-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: packages/*
+          if-no-files-found: error
+
+  release:
+    needs: [windows, mobile]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{windows,android,ios}'
+          path: packages
+          merge-multiple: true
+      - name: Publish binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=v0.1.0
+          files=(
+            packages/IBRA-VOID-Windows-x64.exe
+            packages/IBRA-VOID-Android-test.apk
+            packages/IBRA-VOID-iPhone-unsigned.ipa
+          )
+          for file in "${files[@]}"; do test -s "$file"; done
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" \
+              --title 'IBRA VOID v0.1.0' --prerelease --notes-file - <<'NOTES'
+          - Windows x64: portable EXE.
+          - Android: installable APK signed for testing.
+          - iPhone: unsigned device IPA. Requires signing and provisioning before installation.
+          NOTES
+          fi
